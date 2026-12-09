@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin — Pendataan Koordinator Pengawas SMK</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap wide">
+    <div class="grow">
+      <h1>Admin · <span id="appTitle"></span></h1>
+      <p id="lastLoad">Pemeriksaan dan pengelolaan data</p>
+    </div>
+    <div id="topActions" class="hidden" style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="btn sm" href="statistik.html" style="text-decoration:none">📊 Statistik</a>
+      <button class="btn sm" id="reload" type="button">↻ Muat ulang</button>
+      <button class="btn sm" id="download" type="button">⬇ Unduh Excel</button>
+      <button class="btn sm" id="logout" type="button">Keluar</button>
+    </div>
+  </div>
+</header>
+<div id="demoBand" class="demo-band hidden">Mode demo — password admin: <b>admin123</b>. Data hanya tersimpan di peramban ini.</div>
+
+<main id="loginView" class="wrap">
+  <form class="card login" id="loginForm">
+    <h2>Masuk admin</h2>
+    <p class="sub">Masukkan password admin yang ditetapkan pada backend.</p>
+    <label class="f"><span>Password</span><input type="password" id="pw" autocomplete="current-password"></label>
+    <p class="err hidden" id="loginErr"></p>
+    <button class="btn primary" type="submit" id="loginBtn" style="width:100%;justify-content:center">Masuk</button>
+  </form>
+</main>
+
+<main id="appView" class="wrap wide hidden">
+  <nav class="tabs">
+    <button type="button" data-tab="data" class="on">Data</button>
+    <button type="button" data-tab="log">Riwayat perubahan</button>
+  </nav>
+
+  <section id="tab-data">
+    <div class="filters">
+      <select id="fProv"><option value="">Semua provinsi</option></select>
+      <select id="fJenis">
+        <option value="">Semua jenis</option>
+        <option>Koordinator Pengawas Provinsi</option>
+        <option>Koordinator Pengawas Kab/Kota</option>
+        <option value="__missingProv">Provinsi belum ada koordinator</option>
+        <option value="__missingKab">Kab/Kota belum ada koordinator</option>
+      </select>
+      <input type="search" id="fText" class="grow" placeholder="Cari nama, NIP, nomor, kab/kota…">
+      <button class="btn primary sm" id="addBtn" type="button">+ Tambah data</button>
+    </div>
+    <p class="meta" id="dataCount"></p>
+    <div class="tablebox"><table class="t" id="dataTable"></table></div>
+  </section>
+
+  <section id="tab-log" class="hidden">
+    <div class="filters"><strong class="grow">300 perubahan terakhir</strong></div>
+    <div class="tablebox"><table class="t" id="logTable"></table></div>
+  </section>
+</main>
+
+<div class="modal hidden" id="modal">
+  <form class="box" id="editForm">
+    <h3 id="mTitle">Ubah data</h3>
+    <label class="f"><span>Provinsi</span><select id="mProv"></select></label>
+    <label class="f"><span>Jenis</span><select id="mJenis">
+      <option>Koordinator Pengawas Provinsi</option><option>Koordinator Pengawas Kab/Kota</option>
+    </select></label>
+    <label class="f" id="mKabWrap"><span>Kabupaten/Kota</span><select id="mKab"></select></label>
+    <label class="f"><span>Nama lengkap</span><input type="text" data-field="nama"><div class="err warn-msg hidden"></div></label>
+    <label class="f"><span>NIP</span><input type="text" data-field="nip" maxlength="18"><div class="err warn-msg hidden"></div></label>
+    <label class="f"><span>Nomor WhatsApp</span><input type="tel" data-field="wa"><div class="err warn-msg hidden"></div></label>
+    <p class="err hidden" id="mErr"></p>
+    <div class="actions">
+      <button class="btn" type="button" id="mCancel">Batal</button>
+      <button class="btn primary" type="submit" id="mSave">Simpan</button>
+    </div>
+  </form>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="assets/config.js"></script>
+<script src="assets/wilayah.js"></script>
+<script src="assets/api.js"></script>
+<script src="assets/vendor/xlsx.full.min.js"></script>
+<script>
+(() => {
+  const { JENIS, call, checkField, keyOf } = PIC;
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtDate = (iso) => iso ? new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+  const waLink = (n) => n ? 'https://wa.me/62' + String(n).replace(/^0/, '') : '';
+  const PROVS = Object.keys(WILAYAH);
+  const sortRecs = (a, b) => PROVS.indexOf(a.prov) - PROVS.indexOf(b.prov) || (a.jenis === JENIS.PROV ? -1 : 1) - (b.jenis === JENIS.PROV ? -1 : 1) || a.kab.localeCompare(b.kab);
+
+  $('#appTitle').textContent = APP_CONFIG.APP_TITLE;
+  if (PIC.DEMO) $('#demoBand').classList.remove('hidden');
+  let KEY = sessionStorage.getItem('pengawas_key') || '';
+  let DATA = [];
+
+  $('#loginForm').onsubmit = async (e) => {
+    e.preventDefault(); $('#loginBtn').disabled = true;
+    try { await call('adminLogin', { key: $('#pw').value }); KEY = $('#pw').value; sessionStorage.setItem('pengawas_key', KEY); enter(); }
+    catch (err) { $('#loginErr').textContent = err.message; $('#loginErr').classList.remove('hidden'); }
+    finally { $('#loginBtn').disabled = false; }
+  };
+  $('#logout').onclick = () => { sessionStorage.removeItem('pengawas_key'); location.reload(); };
+  function enter() {
+    $('#loginView').classList.add('hidden'); $('#appView').classList.remove('hidden'); $('#topActions').classList.remove('hidden'); load();
+  }
+  async function load() {
+    $('#lastLoad').textContent = 'Memuat data…';
+    try {
+      DATA = (await call('adminData', { key: KEY })).records || [];
+      $('#lastLoad').textContent = 'Data dimuat ' + fmtDate(new Date().toISOString());
+      renderData();
+      if (!$('#tab-log').classList.contains('hidden')) loadLog();
+    } catch (err) {
+      if (/password/i.test(err.message)) { sessionStorage.removeItem('pengawas_key'); location.reload(); }
+      toast(err.message, true); $('#lastLoad').textContent = 'Gagal memuat data';
+    }
+  }
+  $('#reload').onclick = load;
+
+  $$('.tabs button').forEach((b) => b.onclick = () => {
+    $$('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
+    ['data', 'log'].forEach((t) => $('#tab-' + t).classList.toggle('hidden', t !== b.dataset.tab));
+    if (b.dataset.tab === 'log') loadLog();
+  });
+
+  // ---------- Data ----------
+  PROVS.forEach((p) => { $('#fProv').add(new Option(p, p)); $('#mProv').add(new Option(p, p)); });
+  $('#fProv').onchange = $('#fJenis').onchange = renderData;
+  $('#fText').oninput = renderData;
+  const params = new URLSearchParams(location.search);
+  if (params.get('prov')) $('#fProv').value = params.get('prov');
+  if (params.get('jenis')) $('#fJenis').value = params.get('jenis');
+
+  function renderData() {
+    const fp = $('#fProv').value, fj = $('#fJenis').value, q = $('#fText').value.trim().toLowerCase();
+    if (fj === '__missingProv' || fj === '__missingKab') {
+      const miss = [];
+      (fp ? [fp] : PROVS).forEach((p) => {
+        if (fj === '__missingProv') { if (!DATA.some((r) => r.prov === p && r.jenis === JENIS.PROV)) miss.push({ prov: p, kab: 'Provinsi', jenis: JENIS.PROV }); }
+        else WILAYAH[p].forEach((k) => { if (!DATA.some((r) => r.prov === p && r.kab === k && r.jenis === JENIS.KAB)) miss.push({ prov: p, kab: k, jenis: JENIS.KAB }); });
+      });
+      const list = miss.filter((m) => !q || (m.prov + ' ' + m.kab).toLowerCase().includes(q));
+      $('#dataCount').textContent = list.length + (fj === '__missingProv' ? ' provinsi belum memiliki Koordinator Pengawas Provinsi' : ' kabupaten/kota belum memiliki Koordinator Pengawas');
+      $('#dataTable').innerHTML = '<thead><tr><th>Provinsi</th><th>Kabupaten/Kota</th><th></th></tr></thead><tbody>' +
+        list.map((m, i) => `<tr><td>${esc(m.prov)}</td><td>${esc(m.kab)}</td><td><button class="btn sm" data-fill="${i}" type="button">Isi data</button></td></tr>`).join('') + '</tbody>';
+      $$('[data-fill]').forEach((b) => b.onclick = () => openModal(null, list[+b.dataset.fill]));
+      return;
+    }
+    const rows = DATA.filter((r) => (!fp || r.prov === fp) && (!fj || r.jenis === fj) &&
+      (!q || [r.prov, r.kab, r.jenis, r.nama, r.nip, r.wa].join(' ').toLowerCase().includes(q))).sort(sortRecs);
+    $('#dataCount').textContent = rows.length + ' baris data';
+    $('#dataTable').innerHTML = `<thead><tr><th>Provinsi</th><th>Kabupaten/Kota</th><th>Jenis</th><th>Nama lengkap</th><th>NIP</th>
+      <th>WhatsApp</th><th>Diperbarui</th><th></th></tr></thead><tbody>` +
+      rows.map((r, i) => `<tr><td>${esc(r.prov)}</td><td>${esc(r.kab)}</td><td>${r.jenis === JENIS.PROV ? 'Koord. Provinsi' : 'Koord. Kab/Kota'}</td>
+        <td><b>${esc(r.nama)}</b></td><td>${esc(r.nip)}</td>
+        <td>${r.wa ? `<a href="${waLink(r.wa)}" target="_blank" rel="noopener">${esc(r.wa)}</a>` : ''}</td>
+        <td class="meta">${esc(fmtDate(r.updated))}<br>${esc(r.by)}</td>
+        <td style="white-space:nowrap"><button class="btn sm" data-edit="${i}" type="button">Ubah</button>
+          <button class="btn sm danger" data-del="${i}" type="button">Hapus</button></td></tr>`).join('') + '</tbody>';
+    $$('[data-edit]').forEach((b) => b.onclick = () => openModal(rows[+b.dataset.edit]));
+    $$('[data-del]').forEach((b) => b.onclick = () => del(rows[+b.dataset.del]));
+  }
+  async function del(r) {
+    if (!confirm(`Hapus data ${r.jenis} — ${r.nama || '(tanpa nama)'} (${r.kab === 'Provinsi' ? r.prov : r.kab})?`)) return;
+    try {
+      await call('adminDelete', { key: KEY, prov: r.prov, kab: r.kab, jenis: r.jenis });
+      DATA = DATA.filter((x) => keyOf(x) !== keyOf(r)); renderData(); toast('Data dihapus.');
+    } catch (e) { toast(e.message, true); }
+  }
+
+  // ---------- Modal ----------
+  let editing = null;
+  $('#addBtn').onclick = () => openModal(null, { prov: $('#fProv').value || PROVS[0], jenis: JENIS.KAB });
+  $('#mCancel').onclick = () => $('#modal').classList.add('hidden');
+  $('#mProv').onchange = fillKab;
+  $('#mJenis').onchange = () => $('#mKabWrap').classList.toggle('hidden', $('#mJenis').value !== JENIS.KAB);
+  function fillKab() {
+    const cur = $('#mKab').value; $('#mKab').innerHTML = '';
+    WILAYAH[$('#mProv').value].forEach((k) => $('#mKab').add(new Option(k, k)));
+    if (WILAYAH[$('#mProv').value].includes(cur)) $('#mKab').value = cur;
+  }
+  function openModal(r, preset) {
+    editing = r; const v = r || preset || {};
+    $('#mTitle').textContent = r ? 'Ubah data' : 'Tambah data';
+    $('#mProv').value = v.prov || PROVS[0]; fillKab();
+    $('#mJenis').value = v.jenis || JENIS.KAB;
+    if (v.kab && v.kab !== 'Provinsi') $('#mKab').value = v.kab;
+    $('#mKabWrap').classList.toggle('hidden', $('#mJenis').value !== JENIS.KAB);
+    $$('#editForm input[data-field]').forEach((i) => { i.value = (r && r[i.dataset.field]) || ''; setWarn(i, ''); });
+    $('#mErr').classList.add('hidden'); $('#modal').classList.remove('hidden');
+    $('#editForm input[data-field=nama]').focus();
+  }
+  function setWarn(i, m) { const e = i.parentElement.querySelector('.err'); e.textContent = m; e.classList.toggle('hidden', !m); i.classList.toggle('warned', !!m); }
+  $('#editForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const rec = { prov: $('#mProv').value, jenis: $('#mJenis').value, kab: $('#mJenis').value === JENIS.KAB ? $('#mKab').value : 'Provinsi' };
+    $$('#editForm input[data-field]').forEach((i) => { setWarn(i, checkField(i.dataset.field, i.value)); rec[i.dataset.field] = i.value; });
+    if (!PIC.FIELDS.some((f) => rec[f].trim())) { $('#mErr').textContent = 'Isi minimal satu kolom, atau gunakan tombol Hapus.'; $('#mErr').classList.remove('hidden'); return; }
+    const clash = DATA.find((x) => keyOf(x) === keyOf(rec) && (!editing || keyOf(editing) !== keyOf(rec)));
+    if (clash && !confirm(`Sudah ada data untuk ${rec.kab === 'Provinsi' ? rec.prov : rec.kab} (${clash.nama}). Timpa?`)) return;
+    $('#mSave').disabled = true;
+    try {
+      const res = await call('adminSave', { key: KEY, record: rec, original: editing ? { prov: editing.prov, kab: editing.kab, jenis: editing.jenis } : null });
+      DATA = DATA.filter((x) => keyOf(x) !== keyOf(res.record) && (!editing || keyOf(x) !== keyOf(editing)));
+      DATA.push(res.record); $('#modal').classList.add('hidden'); renderData(); toast('Data disimpan.');
+    } catch (err) { $('#mErr').textContent = err.message; $('#mErr').classList.remove('hidden'); }
+    finally { $('#mSave').disabled = false; }
+  };
+
+  // ---------- Riwayat ----------
+  async function loadLog() {
+    $('#logTable').innerHTML = '<tbody><tr><td class="center"><span class="spinner"></span> Memuat…</td></tr></tbody>';
+    try {
+      const res = await call('adminLog', { key: KEY });
+      $('#logTable').innerHTML = '<thead><tr><th>Waktu</th><th>Sumber</th><th>Aksi</th><th>Provinsi</th><th>Jenis</th><th>Ringkasan</th></tr></thead><tbody>' +
+        (res.log.length ? res.log.map((l) => `<tr><td class="meta">${esc(fmtDate(l.time))}</td><td>${esc(l.source)}</td><td>${esc(l.action)}</td>
+          <td>${esc(l.prov)}</td><td>${esc(l.jenis)}</td><td>${esc(l.summary)}</td></tr>`).join('') : '<tr><td colspan="6" class="center">Belum ada riwayat.</td></tr>') + '</tbody>';
+    } catch (e) { toast(e.message, true); }
+  }
+
+  // ---------- Unduh Excel ----------
+  $('#download').onclick = () => {
+    const get = (p, j, k = 'Provinsi') => DATA.find((r) => r.prov === p && r.jenis === j && r.kab === k) || {};
+    const wb = XLSX.utils.book_new();
+    const add = (name, rows, widths) => {
+      const ws = XLSX.utils.json_to_sheet(rows); ws['!cols'] = widths.map((w) => ({ wch: w })); ws['!autofilter'] = { ref: ws['!ref'] };
+      XLSX.utils.book_append_sheet(wb, ws, name); return ws;
+    };
+    const rk = add('Rekap Provinsi', PROVS.map((p) => {
+      const n = new Set(DATA.filter((r) => r.prov === p && r.jenis === JENIS.KAB).map((r) => r.kab)).size, t = WILAYAH[p].length;
+      return { 'Provinsi': p, 'Koordinator Provinsi': get(p, JENIS.PROV).nama ? 'Ada' : 'Belum', 'Jumlah Kab/Kota': t, 'Kab/Kota Terisi': n, '% Kab/Kota': t ? n / t : 0 };
+    }), [28, 20, 15, 15, 11]);
+    for (let i = 2; i <= PROVS.length + 1; i++) if (rk['E' + i]) rk['E' + i].z = '0%';
+    add('Koordinator Provinsi', PROVS.map((p) => { const a = get(p, JENIS.PROV);
+      return { 'Provinsi': p, 'Nama Koordinator Pengawas Provinsi': a.nama || '', 'NIP': a.nip || '', 'WhatsApp': a.wa || '', 'Link WhatsApp': waLink(a.wa) }; }), [28, 36, 21, 16, 28]);
+    const kabRows = [];
+    PROVS.forEach((p) => WILAYAH[p].forEach((k) => { const a = get(p, JENIS.KAB, k);
+      kabRows.push({ 'Provinsi': p, 'Kabupaten/Kota': k, 'Nama Koordinator Pengawas': a.nama || '', 'NIP': a.nip || '', 'WhatsApp': a.wa || '',
+                     'Link WhatsApp': waLink(a.wa), 'Status': a.nama || a.nip || a.wa ? 'Terisi' : 'Belum terisi' }); }));
+    add('Koordinator Kab-Kota', kabRows, [28, 34, 34, 21, 16, 28, 13]);
+    add('Semua Data', DATA.slice().sort(sortRecs).map((r) => ({ 'Provinsi': r.prov, 'Kabupaten/Kota': r.kab, 'Jenis': r.jenis, 'Nama Lengkap': r.nama,
+      'NIP': r.nip || '', 'WhatsApp': r.wa || '', 'Diperbarui': fmtDate(r.updated), 'Diperbarui oleh': r.by || '' })), [24, 32, 30, 34, 21, 16, 20, 14]);
+    const d = new Date(), pad = (x) => String(x).padStart(2, '0');
+    XLSX.writeFile(wb, `Data_Koordinator_Pengawas_SMK_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.xlsx`);
+  };
+
+  let tt;
+  function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : ''); clearTimeout(tt); tt = setTimeout(() => t.className = 'toast', 3500); }
+  if (KEY) call('adminLogin', { key: KEY }).then(enter).catch(() => sessionStorage.removeItem('pengawas_key'));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Statistik Pengisian — Pendataan Koordinator Pengawas SMK</title>
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  .hero { display: grid; grid-template-columns: 300px 1fr; gap: 16px; margin: 16px 0; }
+  @media (max-width: 900px) { .hero { grid-template-columns: 1fr; } }
+  .big { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+    padding: 18px; display: flex; flex-direction: column; justify-content: center; }
+  .big .lbl { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .big .num { font-size: 52px; font-weight: 750; line-height: 1.05; margin: 6px 0; font-variant-numeric: tabular-nums; color: var(--accent); }
+  .big .sub2 { font-size: 13px; color: var(--muted); }
+  .kpis.six { grid-template-columns: repeat(2, 1fr); margin: 0; }
+  @media (max-width: 640px) { .kpis.six { grid-template-columns: 1fr 1fr; } .kpi .val { font-size: 22px; } }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; margin: 16px 0; }
+  .panel h2 { font-size: 15px; margin: 0 0 2px; }
+  .panel .sub { color: var(--ink-2); font-size: 13px; margin: 0 0 12px; }
+  .panel-head { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+  .grid-2 > .panel { margin: 0; }
+
+  /* Bar chart horizontal */
+  .hbars { display: grid; grid-template-columns: minmax(120px, 210px) 1fr 74px; gap: 5px 10px; align-items: center; font-size: 13px; }
+  .hbars .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+  .hbars .track { height: 14px; background: var(--line-2); border-radius: 4px; position: relative; cursor: default; }
+  .hbars .fill { position: absolute; left: 0; top: 0; bottom: 0; background: #2f6aa3; border-radius: 0 4px 4px 0; }
+  .hbars .fill.full { background: #1e7a46; }
+  .hbars .v { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+  .hbars .row:hover { background: var(--line-2); }
+
+  /* Kolom harian */
+  .vbars { display: flex; align-items: flex-end; gap: 3px; height: 160px; border-bottom: 1px solid var(--line); padding-top: 18px; }
+  .vbars .col { flex: 1; min-width: 6px; max-width: 44px; background: #2f6aa3; border-radius: 4px 4px 0 0; position: relative; cursor: default; }
+  .vbars .col:hover { background: #1f4e79; }
+  .vaxis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  /* Matriks status */
+  table.mx td.c, table.mx th.c { text-align: center; }
+  .dot { display: inline-block; width: 22px; height: 22px; line-height: 22px; border-radius: 6px; font-size: 12px; font-weight: 700; }
+  .dot.y { background: var(--good-soft); color: var(--good); }
+  .dot.n { background: var(--line-2); color: #b0b7c3; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin: 8px 0 0; }
+  .legend span { display: inline-flex; gap: 6px; align-items: center; }
+  .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+  .follow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 900px) { .follow { grid-template-columns: 1fr; } }
+  .follow .panel { margin: 0; }
+  .follow ul { margin: 0; padding-left: 18px; font-size: 13px; max-height: 260px; overflow: auto; }
+  .follow li { margin: 2px 0; }
+  .count-badge { font-size: 12px; font-weight: 700; background: var(--warn-soft); color: var(--warn); border-radius: 99px; padding: 2px 9px; }
+
+  #tip { position: fixed; pointer-events: none; background: var(--ink); color: #fff; font-size: 12.5px; line-height: 1.45;
+    padding: 7px 10px; border-radius: 8px; z-index: 60; max-width: 280px; opacity: 0; transition: opacity .1s; }
+  #tip.on { opacity: 1; }
+  .toolbar-r { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+  .toolbar-r select { width: auto; padding: 6px 10px; font-size: 13px; }
+  body.present .topbar-actions, body.present #demoBand { display: none !important; }
+  body.present .wrap.wide { max-width: 1600px; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap wide">
+    <div class="grow">
+      <h1>Statistik Pengisian · <span id="appTitle"></span></h1>
+      <p id="lastLoad">Pemantauan kelengkapan data koordinator pengawas</p>
+    </div>
+    <div id="topActions" class="topbar-actions hidden" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <label style="font-size:13px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="auto" checked> Perbarui otomatis</label>
+      <button class="btn sm" id="reload" type="button">↻ Muat ulang</button>
+      <button class="btn sm" id="present" type="button">⛶ Layar penuh</button>
+      <a class="btn sm" href="admin.html" style="text-decoration:none">Kelola data</a>
+      <button class="btn sm" id="logout" type="button">Keluar</button>
+    </div>
+  </div>
+</header>
+<div id="demoBand" class="demo-band hidden">Mode demo — password admin: <b>admin123</b>. Data hanya tersimpan di peramban ini.</div>
+
+<main id="loginView" class="wrap">
+  <form class="card login" id="loginForm">
+    <h2>Masuk</h2>
+    <p class="sub">Halaman statistik memakai password admin.</p>
+    <label class="f"><span>Password</span><input type="password" id="pw" autocomplete="current-password"></label>
+    <p class="err hidden" id="loginErr"></p>
+    <button class="btn primary" type="submit" id="loginBtn" style="width:100%;justify-content:center">Masuk</button>
+  </form>
+</main>
+
+<main id="appView" class="wrap wide hidden">
+  <!-- Angka utama -->
+  <section class="hero">
+    <div class="big">
+      <div class="lbl">Kelengkapan nasional</div>
+      <div class="num" id="natPct">0%</div>
+      <div class="progress"><div id="natBar" style="width:0"></div></div>
+      <div class="sub2" id="natSub" style="margin-top:8px"></div>
+    </div>
+    <div class="kpis six" id="kpis"></div>
+  </section>
+
+  <div class="grid-2">
+    <!-- Per wilayah -->
+    <section class="panel">
+      <h2>Kelengkapan per wilayah</h2>
+      <p class="sub">Persentase isian (koordinator provinsi + koordinator kab/kota) per kelompok pulau.</p>
+      <div class="hbars" id="regionBars"></div>
+    </section>
+    <!-- Harian -->
+    <section class="panel">
+      <h2>Aktivitas pengisian per hari</h2>
+      <p class="sub" id="dailySub">Jumlah data menurut tanggal terakhir diperbarui.</p>
+      <div class="vbars" id="daily"></div>
+      <div class="vaxis" id="dailyAxis"></div>
+    </section>
+  </div>
+
+  <!-- Per provinsi -->
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>Kelengkapan per provinsi</h2>
+        <p class="sub">Persentase isian provinsi (koordinator provinsi + koordinator tiap kab/kota). Arahkan kursor untuk rincian.</p>
+      </div>
+      <div class="toolbar-r">
+        Urutkan
+        <select id="sortBy">
+          <option value="pct-desc">Tertinggi</option>
+          <option value="pct-asc">Terendah</option>
+          <option value="name">Nama provinsi</option>
+        </select>
+      </div>
+    </div>
+    <div class="hbars" id="provBars"></div>
+    <div class="legend"><span><i class="sw" style="background:#2f6aa3"></i> Sebagian</span><span><i class="sw" style="background:#1e7a46"></i> Lengkap 100%</span></div>
+  </section>
+
+  <!-- Matriks -->
+  <section class="panel">
+    <h2>Status data per provinsi</h2>
+    <p class="sub">✓ = Koordinator Pengawas Provinsi sudah terdata. Kolom berikutnya menunjukkan jumlah kab/kota yang koordinatornya sudah terdata.</p>
+    <div class="tablebox" style="max-height:none;box-shadow:none">
+      <table class="t mx" id="matrix"></table>
+    </div>
+  </section>
+
+  <!-- Tindak lanjut -->
+  <h2 style="font-size:16px;margin:24px 0 0">Perlu ditindaklanjuti</h2>
+  <section class="follow" style="margin:12px 0 16px">
+    <div class="panel">
+      <div class="panel-head"><h2>Belum ada data sama sekali</h2><span class="count-badge" id="c1"></span></div>
+      <p class="sub">Provinsi tanpa satu pun data.</p>
+      <ul id="l1"></ul>
+      <button class="btn link sm" data-copy="l1" type="button">Salin daftar</button>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Belum ada Koordinator Provinsi</h2><span class="count-badge" id="c2"></span></div>
+      <p class="sub">Koordinator Pengawas Provinsi belum terdata.</p>
+      <ul id="l2"></ul>
+      <button class="btn link sm" data-copy="l2" type="button">Salin daftar</button>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h2>Kab/kota belum lengkap</h2><span class="count-badge" id="c3"></span></div>
+      <p class="sub">Provinsi yang koordinator kab/kotanya belum terdata semua.</p>
+      <ul id="l3"></ul>
+      <button class="btn link sm" data-copy="l3" type="button">Salin daftar</button>
+    </div>
+  </section>
+</main>
+<div id="tip"></div>
+<div class="toast" id="toast"></div>
+
+<script src="assets/config.js"></script>
+<script src="assets/wilayah.js"></script>
+<script src="assets/api.js"></script>
+<script>
+(() => {
+  const { JENIS, call } = PIC;
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtDate = (iso) => iso ? new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+  const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
+  const PROVS = Object.keys(WILAYAH);
+  const PROV_JENIS = [JENIS.PROV];
+  const SHORT = { [JENIS.PROV]: 'Koordinator Provinsi' };
+  const REGIONS = {
+    'Sumatera': ['Aceh', 'Sumatera Utara', 'Sumatera Barat', 'Riau', 'Jambi', 'Sumatera Selatan', 'Bengkulu', 'Lampung', 'Kepulauan Bangka Belitung', 'Kepulauan Riau'],
+    'Jawa': ['DKI Jakarta', 'Jawa Barat', 'Jawa Tengah', 'DI Yogyakarta', 'Jawa Timur', 'Banten'],
+    'Bali & Nusa Tenggara': ['Bali', 'Nusa Tenggara Barat', 'Nusa Tenggara Timur'],
+    'Kalimantan': ['Kalimantan Barat', 'Kalimantan Tengah', 'Kalimantan Selatan', 'Kalimantan Timur', 'Kalimantan Utara'],
+    'Sulawesi': ['Sulawesi Utara', 'Sulawesi Tengah', 'Sulawesi Selatan', 'Sulawesi Tenggara', 'Gorontalo', 'Sulawesi Barat'],
+    'Maluku': ['Maluku', 'Maluku Utara'],
+    'Papua': ['Papua', 'Papua Barat', 'Papua Selatan', 'Papua Tengah', 'Papua Pegunungan', 'Papua Barat Daya'],
+  };
+
+  $('#appTitle').textContent = APP_CONFIG.APP_TITLE;
+  if (PIC.DEMO) $('#demoBand').classList.remove('hidden');
+
+  let KEY = sessionStorage.getItem('pengawas_key') || '';
+  let DATA = [];
+  let timer = null;
+
+  // ---------- Login ----------
+  $('#loginForm').onsubmit = async (e) => {
+    e.preventDefault();
+    $('#loginBtn').disabled = true;
+    try {
+      await call('adminLogin', { key: $('#pw').value });
+      KEY = $('#pw').value; sessionStorage.setItem('pengawas_key', KEY);
+      enter();
+    } catch (err) {
+      $('#loginErr').textContent = err.message; $('#loginErr').classList.remove('hidden');
+    } finally { $('#loginBtn').disabled = false; }
+  };
+  $('#logout').onclick = () => { sessionStorage.removeItem('pengawas_key'); location.reload(); };
+  $('#reload').onclick = load;
+  $('#present').onclick = () => {
+    document.body.classList.toggle('present');
+    if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {});
+  };
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) document.body.classList.remove('present'); });
+  $('#auto').onchange = schedule;
+  $('#sortBy').onchange = () => renderProv(stats());
+
+  function enter() {
+    $('#loginView').classList.add('hidden');
+    $('#appView').classList.remove('hidden');
+    $('#topActions').classList.remove('hidden');
+    load(); schedule();
+  }
+  function schedule() {
+    clearInterval(timer);
+    if ($('#auto').checked) timer = setInterval(load, 60000);
+  }
+  async function load() {
+    try {
+      const res = await call('adminData', { key: KEY });
+      DATA = res.records || [];
+      render();
+      $('#lastLoad').textContent = 'Data per ' + fmtDate(new Date().toISOString()) + ($('#auto').checked ? ' · diperbarui otomatis setiap 1 menit' : '');
+    } catch (err) {
+      if (/password/i.test(err.message)) { sessionStorage.removeItem('pengawas_key'); location.reload(); }
+      toast(err.message, true);
+    }
+  }
+
+  // ---------- Hitung ----------
+  function stats() {
+    return PROVS.map((p) => {
+      const rows = DATA.filter((r) => r.prov === p);
+      const has = {}; PROV_JENIS.forEach((j) => has[j] = rows.some((r) => r.jenis === j));
+      const kab = new Set(rows.filter((r) => r.jenis === JENIS.KAB).map((r) => r.kab)).size;
+      const total = WILAYAH[p].length;
+      const provDone = PROV_JENIS.filter((j) => has[j]).length;
+      const slots = PROV_JENIS.length + total, done = provDone + kab;
+      return { prov: p, has, kab, total, provDone, slots, done, pct: pct(done, slots), any: rows.length > 0,
+               last: rows.map((r) => r.updated).filter(Boolean).sort().pop() || '' };
+    });
+  }
+
+  // ---------- Render ----------
+  function render() {
+    const S = stats();
+    const TOTAL_KAB = S.reduce((a, s) => a + s.total, 0);
+    const slots = S.reduce((a, s) => a + s.slots, 0), done = S.reduce((a, s) => a + s.done, 0);
+    $('#natPct').textContent = pct(done, slots) + '%';
+    $('#natBar').style.width = pct(done, slots) + '%';
+    $('#natSub').innerHTML = `${done.toLocaleString('id-ID')} dari ${slots.toLocaleString('id-ID')} isian terdata<br>
+      ${S.filter((s) => s.any).length} dari 38 provinsi sudah mulai mengisi · ${S.filter((s) => s.done === s.slots).length} provinsi lengkap`;
+
+    const n = (j) => S.filter((s) => s.has[j]).length;
+    const kabDone = S.reduce((a, s) => a + s.kab, 0);
+    const tile = (lbl, v, of, note) => `<div class="kpi"><div class="lbl">${lbl}</div>
+      <div class="val">${v} <small>/ ${of}</small></div>
+      <div class="progress"><div style="width:${pct(v, of)}%"></div></div><div class="pct">${note || pct(v, of) + '% terisi'}</div></div>`;
+    const started = S.filter((s) => s.any).length;
+    $('#kpis').innerHTML = tile('Koordinator Pengawas Provinsi', n(JENIS.PROV), 38) +
+      tile('Koordinator Pengawas Kab/Kota', kabDone, TOTAL_KAB) +
+      tile('Provinsi sudah mulai mengisi', started, 38, pct(started, 38) + '% provinsi') +
+      tile('Provinsi lengkap', S.filter((s) => s.done === s.slots).length, 38, 'Koordinator provinsi + semua kab/kota');
+
+    // wilayah
+    $('#regionBars').innerHTML = Object.entries(REGIONS).map(([reg, ps]) => {
+      const ss = S.filter((s) => ps.includes(s.prov));
+      const d = ss.reduce((a, s) => a + s.done, 0), t = ss.reduce((a, s) => a + s.slots, 0), v = pct(d, t);
+      return bar(reg, v, `<b>${esc(reg)}</b><br>${ps.length} provinsi · ${d} dari ${t} isian (${v}%)<br>
+        ${ss.filter((s) => s.any).length} provinsi sudah mulai mengisi`);
+    }).join('');
+
+    renderDaily();
+    renderProv(S);
+    renderMatrix(S);
+    renderFollow(S);
+    bindTips();
+  }
+
+  function bar(name, v, tip) {
+    return `<div class="nm" title="${esc(name)}">${esc(name)}</div>
+      <div class="track" data-tip="${esc(tip)}"><div class="fill${v >= 100 ? ' full' : ''}" style="width:${v}%"></div></div>
+      <div class="v">${v}%</div>`;
+  }
+
+  function renderProv(S) {
+    const by = $('#sortBy').value;
+    const list = S.slice().sort((a, b) => by === 'name' ? PROVS.indexOf(a.prov) - PROVS.indexOf(b.prov)
+      : by === 'pct-asc' ? a.pct - b.pct || a.prov.localeCompare(b.prov) : b.pct - a.pct || a.prov.localeCompare(b.prov));
+    $('#provBars').innerHTML = list.map((s) => bar(s.prov, s.pct,
+      `<b>${esc(s.prov)}</b> — ${s.pct}%<br>Koordinator provinsi: ${s.provDone ? 'sudah' : 'belum'}` +
+      `<br>Koordinator kab/kota: ${s.kab}/${s.total}` + (s.last ? '<br>Terakhir diperbarui ' + esc(fmtDate(s.last)) : ''))).join('');
+    bindTips();
+  }
+
+  function renderDaily() {
+    const cnt = {};
+    DATA.forEach((r) => { if (!r.updated) return; const d = new Date(r.updated); const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); cnt[k] = (cnt[k] || 0) + 1; });
+    const keys = Object.keys(cnt).sort();
+    if (!keys.length) { $('#daily').innerHTML = '<div class="center" style="width:100%">Belum ada data.</div>'; $('#dailyAxis').innerHTML = ''; return; }
+    // isi hari kosong di antara tanggal pertama dan hari ini (maks. 45 hari terakhir)
+    const days = []; const end = new Date(); end.setHours(0, 0, 0, 0);
+    let d = new Date(keys[0] + 'T00:00:00'); const min = new Date(end); min.setDate(min.getDate() - 44); if (d < min) d = min;
+    for (; d <= end; d.setDate(d.getDate() + 1)) {
+      const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      days.push([k, cnt[k] || 0]);
+    }
+    const max = Math.max(...days.map((x) => x[1]), 1);
+    const lbl = (k) => new Date(k + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+    $('#daily').innerHTML = days.map(([k, v]) => `<div class="col" style="height:${v ? Math.max(3, 100 * v / max) : 0}%"
+      data-tip="<b>${lbl(k)}</b><br>${v} data diperbarui"></div>`).join('');
+    $('#dailyAxis').innerHTML = `<span>${lbl(days[0][0])}</span><span>Puncak: ${max} data/hari</span><span>${lbl(days[days.length - 1][0])}</span>`;
+  }
+
+  function renderMatrix(S) {
+    const dot = (b) => `<span class="dot ${b ? 'y' : 'n'}">${b ? '✓' : '·'}</span>`;
+    $('#matrix').innerHTML = `<thead><tr><th>Provinsi</th>${PROV_JENIS.map((j) => `<th class="c">${SHORT[j]}</th>`).join('')}
+      <th>Koordinator kab/kota</th><th class="num">Total</th></tr></thead><tbody>` +
+      S.map((s) => `<tr><td><b>${esc(s.prov)}</b></td>${PROV_JENIS.map((j) => `<td class="c">${dot(s.has[j])}</td>`).join('')}
+        <td><div class="mini-bar"><div class="progress"><div style="width:${pct(s.kab, s.total)}%"></div></div>
+          <span class="num" style="min-width:52px">${s.kab}/${s.total}</span></div></td>
+        <td class="num"><b>${s.pct}%</b></td></tr>`).join('') + '</tbody>';
+  }
+
+  function renderFollow(S) {
+    const l1 = S.filter((s) => !s.any).map((s) => s.prov);
+    const l2 = S.filter((s) => !s.has[JENIS.PROV]).map((s) => s.prov);
+    const l3 = S.filter((s) => s.kab < s.total).map((s) => `${s.prov} — kurang ${s.total - s.kab} dari ${s.total}`);
+    [[l1, 'l1', 'c1'], [l2, 'l2', 'c2'], [l3, 'l3', 'c3']].forEach(([l, id, c]) => {
+      $('#' + c).textContent = l.length;
+      $('#' + id).innerHTML = l.length ? l.map((p) => `<li>${esc(p)}</li>`).join('') : '<li style="list-style:none;margin-left:-18px;color:var(--good)">Semua provinsi sudah mengisi ✓</li>';
+    });
+  }
+  $$('[data-copy]').forEach((b) => b.onclick = async () => {
+    const items = $$('#' + b.dataset.copy + ' li').map((li) => li.textContent);
+    try { await navigator.clipboard.writeText(items.map((x, i) => (i + 1) + '. ' + x).join('\n')); toast('Daftar disalin.'); }
+    catch (e) { toast('Gagal menyalin.', true); }
+  });
+
+  // ---------- Tooltip ----------
+  const tip = $('#tip');
+  function bindTips() {
+    $$('[data-tip]').forEach((el) => {
+      el.onmousemove = (e) => {
+        tip.innerHTML = el.dataset.tip; tip.classList.add('on');
+        const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
+        const y = e.clientY + 16 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 10 : e.clientY + 16;
+        tip.style.left = x + 'px'; tip.style.top = y + 'px';
+      };
+      el.onmouseleave = () => tip.classList.remove('on');
+    });
+  }
+
+  let tt;
+  function toast(msg, bad) {
+    const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : '');
+    clearTimeout(tt); tt = setTimeout(() => t.className = 'toast', 3000);
+  }
+  if (KEY) call('adminLogin', { key: KEY }).then(enter).catch(() => sessionStorage.removeItem('pengawas_key'));
+})();
+</script>
+</body>
+</html>

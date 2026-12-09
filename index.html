@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pendataan Koordinator Pengawas SMK</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap">
+    <div class="grow">
+      <h1 id="appTitle">Pendataan Koordinator Pengawas SMK</h1>
+      <p id="appSub"></p>
+    </div>
+  </div>
+</header>
+<div id="demoBand" class="demo-band hidden">Mode demo — data hanya tersimpan di peramban ini. Isi API_URL di assets/config.js untuk terhubung ke spreadsheet.</div>
+
+<main class="wrap">
+  <section class="card" id="step1">
+    <div class="step-label"><span class="step-num">1</span> Provinsi</div>
+    <div id="provPick">
+      <h2>Pilih provinsi</h2>
+      <p class="sub">Data yang sudah pernah diisi untuk provinsi ini akan ditampilkan dan dapat direvisi.</p>
+      <select id="provSel" aria-label="Provinsi"><option value="">— Pilih provinsi —</option></select>
+    </div>
+    <div id="provChosen" class="chosen hidden">
+      <strong id="provName"></strong>
+      <button class="btn sm" id="provChange" type="button">Ganti provinsi</button>
+    </div>
+  </section>
+
+  <section id="step2" class="hidden">
+    <div id="loading" class="center"><span class="spinner"></span>&nbsp; Memuat data…</div>
+    <div id="formArea"></div>
+  </section>
+</main>
+
+<div class="savebar hidden" id="saveBar">
+  <div class="wrap">
+    <label><input type="checkbox" id="consent">
+      <span>Saya menyatakan data yang diisikan benar dan menyetujui penggunaannya untuk keperluan komunikasi dan koordinasi program Direktorat SMK.</span></label>
+    <button class="btn primary" id="saveBtn" type="button">Simpan data</button>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<footer>Direktorat SMK · Pendataan Koordinator Pengawas SMK</footer>
+
+<script src="assets/config.js"></script>
+<script src="assets/wilayah.js"></script>
+<script src="assets/api.js"></script>
+<script>
+(() => {
+  const { JENIS, call, checkField } = PIC;
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtDate = (iso) => iso ? new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+
+  $('#appTitle').textContent = APP_CONFIG.APP_TITLE;
+  $('#appSub').textContent = APP_CONFIG.APP_SUBTITLE;
+  document.title = APP_CONFIG.APP_TITLE;
+  if (PIC.DEMO) $('#demoBand').classList.remove('hidden');
+
+  const state = { prov: '', records: [], dirty: false, filter: 'all' };
+
+  // ---------- Provinsi ----------
+  const provSel = $('#provSel');
+  Object.keys(WILAYAH).forEach((p) => provSel.add(new Option(p, p)));
+  provSel.addEventListener('change', () => { if (provSel.value) chooseProv(provSel.value); });
+  $('#provChange').onclick = () => {
+    if (!confirmLeave()) return;
+    state.prov = ''; state.records = []; setDirty(false); provSel.value = '';
+    $('#provPick').classList.remove('hidden'); $('#provChosen').classList.add('hidden');
+    $('#step2').classList.add('hidden'); $('#saveBar').classList.add('hidden'); $('#formArea').innerHTML = '';
+  };
+
+  async function chooseProv(p) {
+    state.prov = p;
+    $('#provName').textContent = 'Provinsi ' + p;
+    $('#provPick').classList.add('hidden'); $('#provChosen').classList.remove('hidden');
+    $('#step2').classList.remove('hidden'); $('#loading').classList.remove('hidden'); $('#formArea').innerHTML = '';
+    try {
+      const res = await call('getProvince', { prov: p });
+      state.records = res.records || [];
+      render();
+      $('#saveBar').classList.remove('hidden');
+    } catch (e) {
+      $('#formArea').innerHTML = `<div class="card"><p class="note bad">${esc(e.message)}</p><button class="btn" type="button" id="retry">Coba lagi</button></div>`;
+      $('#retry').onclick = () => chooseProv(p);
+    } finally { $('#loading').classList.add('hidden'); }
+  }
+
+  // ---------- Formulir ----------
+  const LABELS = {
+    nama: ['Nama lengkap', 'Beserta gelar, sesuai penulisan resmi.'],
+    nip: ['NIP', '18 digit angka.'],
+    wa: ['Nomor WhatsApp', 'Contoh: 081234567890'],
+  };
+  const ATTR = { nama: 'type="text" autocomplete="off"', nip: 'type="text" inputmode="numeric" maxlength="18"', wa: 'type="tel" inputmode="tel" maxlength="16"' };
+  const field = (jenis, f, kab) => `<label class="f"><span>${LABELS[f][0]}</span>
+      <input ${ATTR[f]} data-jenis="${esc(jenis)}" data-field="${f}" data-kab="${esc(kab || 'Provinsi')}">
+      <div class="hint">${LABELS[f][1]}</div><div class="err warn-msg hidden"></div></label>`;
+  const rec = (jenis, kab = 'Provinsi') => state.records.find((r) => r.jenis === jenis && (r.kab || 'Provinsi') === kab);
+
+  function render() {
+    const kabs = WILAYAH[state.prov];
+    const latest = state.records.map((r) => r.updated).filter(Boolean).sort().pop();
+    const intro = state.records.length
+      ? `<p class="note info">Data provinsi ini sudah pernah diisi${latest ? ' (terakhir diperbarui ' + esc(fmtDate(latest)) + ')' : ''}. Periksa dan revisi bila perlu, lalu klik <b>Simpan data</b>.</p>`
+      : `<p class="note info">Belum ada data untuk provinsi ini. Semua isian bersifat opsional; isi yang sudah tersedia lalu klik <b>Simpan data</b>.</p>`;
+    $('#formArea').innerHTML = `
+      <div class="card"><div class="step-label"><span class="step-num">2</span> Koordinator Pengawas Provinsi</div>${intro}
+        <div class="section-title">A. Koordinator Pengawas SMK Provinsi ${esc(state.prov)}</div>
+        ${field(JENIS.PROV, 'nama')}<div class="grid2">${field(JENIS.PROV, 'nip')}${field(JENIS.PROV, 'wa')}</div></div>
+      <div class="card"><div class="step-label"><span class="step-num">3</span> Koordinator Pengawas Kabupaten/Kota</div>
+        <div class="section-title">B. Koordinator Pengawas SMK per Kabupaten/Kota — ${kabs.length} kabupaten/kota</div>
+        <p class="sub">Klik nama kabupaten/kota untuk mengisi. Anda boleh menyimpan sebagian dulu dan melanjutkan nanti.</p>
+        <div class="progress"><div id="progBar" style="width:0"></div></div>
+        <p class="prog-text" id="progText"></p>
+        <div class="toolbar" style="margin-top:10px">
+          <div class="seg" id="seg">
+            <button type="button" data-f="all" class="on">Semua</button>
+            <button type="button" data-f="empty">Belum terisi</button>
+            <button type="button" data-f="done">Sudah terisi</button>
+          </div>
+          <button type="button" class="btn sm" id="copyProv" title="Salin data Koordinator Provinsi ke kabupaten/kota yang sedang dibuka">Sama dengan Koordinator Provinsi</button>
+        </div>
+        <div id="kabList">${kabs.map((k) => `
+          <details class="kab" data-kab="${esc(k)}">
+            <summary><div class="nm"><b>${esc(k)}</b><small class="who"></small></div><span class="chip none">Belum diisi</span></summary>
+            <div class="body">
+              ${field(JENIS.KAB, 'nama', k)}
+              <div class="grid2">${field(JENIS.KAB, 'nip', k)}${field(JENIS.KAB, 'wa', k)}</div>
+              <div class="clear-row"><button type="button" class="btn link sm clear">Kosongkan isian kab/kota ini</button></div>
+            </div>
+          </details>`).join('')}</div>
+        <p class="meta" id="lastSaved"></p></div>`;
+
+    $$('#formArea input[data-field]').forEach((inp) => {
+      const r = rec(inp.dataset.jenis, inp.dataset.kab);
+      if (r) inp.value = r[inp.dataset.field] || '';
+      inp.addEventListener('input', () => { setDirty(true); if (inp.classList.contains('warned')) showWarn(inp); updateKab(inp); });
+      inp.addEventListener('blur', () => showWarn(inp));
+    });
+    $$('#formArea details.kab').forEach((d) => updateKab(d.querySelector('input')));
+    $$('#formArea .clear').forEach((b) => b.onclick = () => {
+      const d = b.closest('details'); $$('input', d).forEach((i) => { i.value = ''; showWarn(i); });
+      setDirty(true); updateKab(d.querySelector('input'));
+    });
+    $$('#seg button').forEach((b) => b.onclick = () => {
+      $$('#seg button').forEach((x) => x.classList.toggle('on', x === b)); state.filter = b.dataset.f; applyFilter();
+    });
+    // Salin data koordinator provinsi ke kab/kota yang sedang dibuka (bila koordinator provinsi merangkap)
+    $('#copyProv').onclick = () => {
+      const open = $$('#formArea details.kab[open]');
+      if (!open.length) return toast('Buka (klik) kabupaten/kota yang ingin diisi sama dengan Koordinator Provinsi.', true);
+      open.forEach((d) => {
+        PIC.FIELDS.forEach((f) => { d.querySelector(`[data-field=${f}]`).value = $(`#formArea input[data-jenis="${JENIS.PROV}"][data-field=${f}]`).value; });
+        updateKab(d.querySelector('input'));
+      });
+      setDirty(true); toast(`Disalin ke ${open.length} kabupaten/kota.`);
+    };
+    updateProgress();
+  }
+
+  function showWarn(inp) {
+    const msg = checkField(inp.dataset.field, inp.value);
+    const e = inp.parentElement.querySelector('.err');
+    inp.classList.toggle('warned', !!msg); e.textContent = msg; e.classList.toggle('hidden', !msg);
+    inp.parentElement.querySelector('.hint').classList.toggle('hidden', !!msg);
+    return msg;
+  }
+  function updateKab(inp) {
+    const d = inp && inp.closest('details.kab'); if (!d) return;
+    const ins = $$('input', d); const filled = ins.filter((i) => i.value.trim()).length;
+    const st = !filled ? 'empty' : filled === ins.length ? 'done' : 'partial';
+    const chip = d.querySelector('.chip');
+    chip.className = 'chip ' + { empty: 'none', done: 'good', partial: 'warn' }[st];
+    chip.textContent = { empty: 'Belum diisi', done: '✓ Terisi', partial: 'Sebagian terisi' }[st];
+    d.querySelector('.who').textContent = d.querySelector('[data-field=nama]').value.trim();
+    d.dataset.status = st; updateProgress();
+  }
+  function updateProgress() {
+    const ds = $$('#formArea details.kab'); if (!ds.length) return;
+    const done = ds.filter((d) => d.dataset.status === 'done').length, part = ds.filter((d) => d.dataset.status === 'partial').length;
+    $('#progBar').style.width = (100 * done / ds.length) + '%';
+    $('#progText').textContent = `${done} dari ${ds.length} kabupaten/kota terisi lengkap` + (part ? ` · ${part} terisi sebagian` : '');
+    applyFilter();
+  }
+  function applyFilter() {
+    $$('#formArea details.kab').forEach((d) => {
+      const st = d.dataset.status;
+      const show = state.filter === 'all' || (state.filter === 'done' ? st === 'done' : st !== 'done');
+      d.classList.toggle('hidden', !show && !d.open);
+    });
+  }
+
+  // ---------- Simpan ----------
+  $('#saveBtn').onclick = async () => {
+    if (!$('#consent').checked) { $('#consent').focus(); return toast('Centang pernyataan persetujuan terlebih dahulu.', true); }
+    let warns = 0; const records = [];
+    const collect = (ins, r) => {
+      if (!ins.some((i) => i.value.trim())) return;
+      ins.forEach((i) => { if (showWarn(i)) warns++; r[i.dataset.field] = i.value; });
+      records.push(r);
+    };
+    collect($$(`#formArea input[data-jenis="${JENIS.PROV}"]`), { jenis: JENIS.PROV, kab: 'Provinsi' });
+    $$('#formArea details.kab').forEach((d) => collect($$('input', d), { jenis: JENIS.KAB, kab: d.dataset.kab }));
+    const btn = $('#saveBtn'); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Menyimpan…';
+    try {
+      const res = await call('save', { prov: state.prov, records, consent: true });
+      state.records = res.records;
+      $$('#formArea input[data-field]').forEach((i) => { const r = rec(i.dataset.jenis, i.dataset.kab); i.value = r ? (r[i.dataset.field] || '') : ''; });
+      $$('#formArea details.kab').forEach((d) => updateKab(d.querySelector('input')));
+      setDirty(false);
+      const kabN = records.filter((r) => r.jenis === JENIS.KAB).length;
+      $('#lastSaved').textContent = 'Tersimpan ' + fmtDate(res.savedAt) + '. Anda dapat merevisi data kapan saja melalui halaman ini.';
+      toast(`Data tersimpan (${kabN} kabupaten/kota).` + (warns ? ` ${warns} isian formatnya perlu dicek (bertanda kuning).` : ''));
+    } catch (e) { toast(e.message, true); }
+    finally { btn.disabled = false; btn.textContent = 'Simpan data'; }
+  };
+
+  function setDirty(v) { state.dirty = v; }
+  function confirmLeave() { return !state.dirty || confirm('Perubahan belum disimpan. Lanjutkan tanpa menyimpan?'); }
+  window.addEventListener('beforeunload', (e) => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
+  let tt;
+  function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : ''); clearTimeout(tt); tt = setTimeout(() => t.className = 'toast', 3500); }
+})();
+</script>
+</body>
+</html>
