@@ -1,7 +1,7 @@
 /* Lapisan API: aturan isian, pemanggilan backend, dan backend demo. */
 (function () {
   const JENIS = { PROV: 'Koordinator Pengawas Provinsi', KAB: 'Koordinator Pengawas Kab/Kota' };
-  const FIELDS = ['nama', 'nip', 'wa'];
+  const FIELDS = ['nama', 'wa'];
   const sq = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
   const normPhone = (v) => {
     let d = String(v == null ? '' : v).replace(/[\s\-().]/g, '');
@@ -11,12 +11,11 @@
   /** Peringatan format (tidak menghalangi penyimpanan). */
   function checkField(field, value) {
     const v = sq(value); if (!v) return '';
-    if (field === 'nip') return /^(\d{18}|-)$/.test(v.replace(/\s/g, '')) ? '' : 'NIP biasanya 18 digit angka.';
     if (field === 'wa') return /^08\d{7,12}$/.test(normPhone(v)) ? '' : 'Nomor WhatsApp biasanya diawali 08. Contoh: 081234567890';
     return '';
   }
   function clean(r) {
-    const o = { prov: sq(r.prov), kab: sq(r.kab), jenis: sq(r.jenis), nama: sq(r.nama), nip: sq(r.nip).replace(/\s/g, ''), wa: normPhone(r.wa) };
+    const o = { prov: sq(r.prov), kab: sq(r.kab), jenis: sq(r.jenis), nama: sq(r.nama), wa: normPhone(r.wa) };
     if (o.jenis !== JENIS.KAB) o.kab = 'Provinsi';
     return o;
   }

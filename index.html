@@ -95,10 +95,9 @@
   // ---------- Formulir ----------
   const LABELS = {
     nama: ['Nama lengkap', 'Beserta gelar, sesuai penulisan resmi.'],
-    nip: ['NIP', '18 digit angka.'],
     wa: ['Nomor WhatsApp', 'Contoh: 081234567890'],
   };
-  const ATTR = { nama: 'type="text" autocomplete="off"', nip: 'type="text" inputmode="numeric" maxlength="18"', wa: 'type="tel" inputmode="tel" maxlength="16"' };
+  const ATTR = { nama: 'type="text" autocomplete="off"', wa: 'type="tel" inputmode="tel" maxlength="16"' };
   const field = (jenis, f, kab) => `<label class="f"><span>${LABELS[f][0]}</span>
       <input ${ATTR[f]} data-jenis="${esc(jenis)}" data-field="${f}" data-kab="${esc(kab || 'Provinsi')}">
       <div class="hint">${LABELS[f][1]}</div><div class="err warn-msg hidden"></div></label>`;
@@ -113,7 +112,7 @@
     $('#formArea').innerHTML = `
       <div class="card"><div class="step-label"><span class="step-num">2</span> Koordinator Pengawas Provinsi</div>${intro}
         <div class="section-title">A. Koordinator Pengawas SMK Provinsi ${esc(state.prov)}</div>
-        ${field(JENIS.PROV, 'nama')}<div class="grid2">${field(JENIS.PROV, 'nip')}${field(JENIS.PROV, 'wa')}</div></div>
+        <div class="grid2">${field(JENIS.PROV, 'nama')}${field(JENIS.PROV, 'wa')}</div></div>
       <div class="card"><div class="step-label"><span class="step-num">3</span> Koordinator Pengawas Kabupaten/Kota</div>
         <div class="section-title">B. Koordinator Pengawas SMK per Kabupaten/Kota — ${kabs.length} kabupaten/kota</div>
         <p class="sub">Klik nama kabupaten/kota untuk mengisi. Anda boleh menyimpan sebagian dulu dan melanjutkan nanti.</p>
@@ -131,8 +130,7 @@
           <details class="kab" data-kab="${esc(k)}">
             <summary><div class="nm"><b>${esc(k)}</b><small class="who"></small></div><span class="chip none">Belum diisi</span></summary>
             <div class="body">
-              ${field(JENIS.KAB, 'nama', k)}
-              <div class="grid2">${field(JENIS.KAB, 'nip', k)}${field(JENIS.KAB, 'wa', k)}</div>
+              <div class="grid2">${field(JENIS.KAB, 'nama', k)}${field(JENIS.KAB, 'wa', k)}</div>
               <div class="clear-row"><button type="button" class="btn link sm clear">Kosongkan isian kab/kota ini</button></div>
             </div>
           </details>`).join('')}</div>

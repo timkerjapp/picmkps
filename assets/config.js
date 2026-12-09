@@ -5,7 +5,7 @@
  * password admin demo: admin123).
  */
 window.APP_CONFIG = {
-  API_URL: 'https://script.google.com/macros/s/AKfycbxqZIoSDsQaWjGAIpC-fOqydKFK8wh6rAOUd8wCqj56wCTjuTkmfuZUm8fmsC2or3rb/exec',
+  API_URL: '',
   APP_TITLE: 'Pendataan Koordinator Pengawas SMK',
   APP_SUBTITLE: 'Koordinator Pengawas SMK tingkat provinsi dan kabupaten/kota se-Indonesia',
 };

@@ -50,7 +50,7 @@
         <option value="__missingProv">Provinsi belum ada koordinator</option>
         <option value="__missingKab">Kab/Kota belum ada koordinator</option>
       </select>
-      <input type="search" id="fText" class="grow" placeholder="Cari nama, NIP, nomor, kab/kota…">
+      <input type="search" id="fText" class="grow" placeholder="Cari nama, nomor, kab/kota…">
       <button class="btn primary sm" id="addBtn" type="button">+ Tambah data</button>
     </div>
     <p class="meta" id="dataCount"></p>
@@ -72,7 +72,6 @@
     </select></label>
     <label class="f" id="mKabWrap"><span>Kabupaten/Kota</span><select id="mKab"></select></label>
     <label class="f"><span>Nama lengkap</span><input type="text" data-field="nama"><div class="err warn-msg hidden"></div></label>
-    <label class="f"><span>NIP</span><input type="text" data-field="nip" maxlength="18"><div class="err warn-msg hidden"></div></label>
     <label class="f"><span>Nomor WhatsApp</span><input type="tel" data-field="wa"><div class="err warn-msg hidden"></div></label>
     <p class="err hidden" id="mErr"></p>
     <div class="actions">
@@ -157,12 +156,12 @@
       return;
     }
     const rows = DATA.filter((r) => (!fp || r.prov === fp) && (!fj || r.jenis === fj) &&
-      (!q || [r.prov, r.kab, r.jenis, r.nama, r.nip, r.wa].join(' ').toLowerCase().includes(q))).sort(sortRecs);
+      (!q || [r.prov, r.kab, r.jenis, r.nama, r.wa].join(' ').toLowerCase().includes(q))).sort(sortRecs);
     $('#dataCount').textContent = rows.length + ' baris data';
-    $('#dataTable').innerHTML = `<thead><tr><th>Provinsi</th><th>Kabupaten/Kota</th><th>Jenis</th><th>Nama lengkap</th><th>NIP</th>
+    $('#dataTable').innerHTML = `<thead><tr><th>Provinsi</th><th>Kabupaten/Kota</th><th>Jenis</th><th>Nama lengkap</th>
       <th>WhatsApp</th><th>Diperbarui</th><th></th></tr></thead><tbody>` +
       rows.map((r, i) => `<tr><td>${esc(r.prov)}</td><td>${esc(r.kab)}</td><td>${r.jenis === JENIS.PROV ? 'Koord. Provinsi' : 'Koord. Kab/Kota'}</td>
-        <td><b>${esc(r.nama)}</b></td><td>${esc(r.nip)}</td>
+        <td><b>${esc(r.nama)}</b></td>
         <td>${r.wa ? `<a href="${waLink(r.wa)}" target="_blank" rel="noopener">${esc(r.wa)}</a>` : ''}</td>
         <td class="meta">${esc(fmtDate(r.updated))}<br>${esc(r.by)}</td>
         <td style="white-space:nowrap"><button class="btn sm" data-edit="${i}" type="button">Ubah</button>
@@ -242,14 +241,14 @@
     }), [28, 20, 15, 15, 11]);
     for (let i = 2; i <= PROVS.length + 1; i++) if (rk['E' + i]) rk['E' + i].z = '0%';
     add('Koordinator Provinsi', PROVS.map((p) => { const a = get(p, JENIS.PROV);
-      return { 'Provinsi': p, 'Nama Koordinator Pengawas Provinsi': a.nama || '', 'NIP': a.nip || '', 'WhatsApp': a.wa || '', 'Link WhatsApp': waLink(a.wa) }; }), [28, 36, 21, 16, 28]);
+      return { 'Provinsi': p, 'Nama Koordinator Pengawas Provinsi': a.nama || '', 'WhatsApp': a.wa || '', 'Link WhatsApp': waLink(a.wa) }; }), [28, 36, 16, 28]);
     const kabRows = [];
     PROVS.forEach((p) => WILAYAH[p].forEach((k) => { const a = get(p, JENIS.KAB, k);
-      kabRows.push({ 'Provinsi': p, 'Kabupaten/Kota': k, 'Nama Koordinator Pengawas': a.nama || '', 'NIP': a.nip || '', 'WhatsApp': a.wa || '',
-                     'Link WhatsApp': waLink(a.wa), 'Status': a.nama || a.nip || a.wa ? 'Terisi' : 'Belum terisi' }); }));
-    add('Koordinator Kab-Kota', kabRows, [28, 34, 34, 21, 16, 28, 13]);
+      kabRows.push({ 'Provinsi': p, 'Kabupaten/Kota': k, 'Nama Koordinator Pengawas': a.nama || '', 'WhatsApp': a.wa || '',
+                     'Link WhatsApp': waLink(a.wa), 'Status': a.nama || a.wa ? 'Terisi' : 'Belum terisi' }); }));
+    add('Koordinator Kab-Kota', kabRows, [28, 34, 34, 16, 28, 13]);
     add('Semua Data', DATA.slice().sort(sortRecs).map((r) => ({ 'Provinsi': r.prov, 'Kabupaten/Kota': r.kab, 'Jenis': r.jenis, 'Nama Lengkap': r.nama,
-      'NIP': r.nip || '', 'WhatsApp': r.wa || '', 'Diperbarui': fmtDate(r.updated), 'Diperbarui oleh': r.by || '' })), [24, 32, 30, 34, 21, 16, 20, 14]);
+      'WhatsApp': r.wa || '', 'Diperbarui': fmtDate(r.updated), 'Diperbarui oleh': r.by || '' })), [24, 32, 30, 34, 16, 20, 14]);
     const d = new Date(), pad = (x) => String(x).padStart(2, '0');
     XLSX.writeFile(wb, `Data_Koordinator_Pengawas_SMK_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.xlsx`);
   };
